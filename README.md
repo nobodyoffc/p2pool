@@ -39,6 +39,11 @@ export log to a local file:
 docker logs freecash_p2pool > fc_p2pool.log
 ```
 
+## Setting difficulty for mining
+To set the mining difficulty, you can modify the 'SANE_TARGET_RANGE' parameter 
+in the 'p2pool/bitcoin/networks/freecash.py' file. The default value is 505000, 
+you could change the last number '505000' of SANE_TARGET_RANGE to change the difficulty of miner shares.
+
 # Requirements:
 
 Generic:
