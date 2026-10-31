@@ -93,7 +93,8 @@ have_base_packages() {
   command -v curl >/dev/null 2>&1 \
     && command -v git >/dev/null 2>&1 \
     && command -v unzip >/dev/null 2>&1 \
-    && command -v openssl >/dev/null 2>&1
+    && command -v openssl >/dev/null 2>&1 \
+    && command -v python3 >/dev/null 2>&1
 }
 
 use_package_location() {
@@ -106,7 +107,7 @@ use_package_location() {
     printf 'deb %s %s main restricted universe multiverse\n' "${loc%/}" "${codename}" \
       | sudo tee /etc/apt/sources.list.d/freecash-manual-mirror.list >/dev/null
     sudo apt-get update || return 1
-    sudo apt-get install -y ca-certificates curl git unzip openssl || return 1
+    sudo apt-get install -y ca-certificates curl git unzip openssl python3 || return 1
     have_base_packages
     return
   fi
@@ -137,7 +138,7 @@ install_packages() {
     sudo apt-get update || echo "apt-get update failed. Installed tools are still usable."
     return
   fi
-  if sudo apt-get update && sudo apt-get install -y ca-certificates curl git unzip openssl && have_base_packages; then
+  if sudo apt-get update && sudo apt-get install -y ca-certificates curl git unzip openssl python3 && have_base_packages; then
     return
   fi
   echo "Base package download failed."
@@ -538,7 +539,15 @@ build_p2pool_image() {
       echo "That location has no usable p2pool source. Try another."
     done
   fi
-  python3 "${SCRIPT_DIR}/patch_sane_target.py" "${P2POOL_DIR}"
+  if [[ -f "${SCRIPT_DIR}/patch_sane_target.py" ]]; then
+    python3 "${SCRIPT_DIR}/patch_sane_target.py" "${P2POOL_DIR}"
+  elif grep -q sane_easy_diff_from_difficulty "${P2POOL_DIR}/p2pool/bitcoin/networks/freecash.py"; then
+    echo "p2pool source already adjusts share difficulty."
+  else
+    echo "This p2pool source does not adjust share difficulty, and patch_sane_target.py is not next to the installer."
+    echo "Download patch_sane_target.py into the same directory, or clone https://github.com/nobodyoffc/p2pool."
+    exit 1
+  fi
   if sudo docker image inspect "${P2POOL_IMAGE}" >/dev/null 2>&1; then
     log "p2pool image already present, skip build"
     return

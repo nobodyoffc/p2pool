@@ -4,11 +4,14 @@
 
 Run this as a normal user that can use sudo. It installs Docker, loads the Freecash 1.0.5 node, builds p2pool, writes a random RPC username and password, and starts both. After a reboot they start again. Existing block data in `~/fc_data` is kept.
 
+A new machine does not need a git clone first. Download the installer and run it. The script clones p2pool itself.
+
 ```shell
-git clone https://github.com/nobodyoffc/p2pool
-cd p2pool
+curl -fL -o install-freecash-stack.sh https://raw.githubusercontent.com/nobodyoffc/p2pool/freecash-1.2/install-freecash-stack.sh
 bash install-freecash-stack.sh
 ```
+
+If `curl` is not installed yet: `sudo apt-get update && sudo apt-get install -y curl`
 
 The script asks for the payout address and the node IP. Share difficulty is asked after the node is up. Press Enter there to let it follow the network. If a download fails, it asks for a local path or another URL instead of exiting.
 
