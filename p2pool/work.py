@@ -351,7 +351,21 @@ class WorkerBridge(worker_interface.WorkerBridge):
         target = max(target, share_info['bits'].target)
         for aux_work, index, hashes in mm_later:
             target = max(target, aux_work['target'])
-        target = math.clip(target, self.node.net.PARENT.SANE_TARGET_RANGE)
+        sane_range = self.node.net.PARENT.SANE_TARGET_RANGE
+        parent = self.node.net.PARENT
+        easy_diff = getattr(parent, 'SANE_TARGET_DIFF_OVERRIDE', None)
+        if easy_diff is None and hasattr(parent, 'sane_easy_diff_from_difficulty'):
+            try:
+                difficulty = bitcoin_data.target_to_difficulty(self.node.bitcoind_work.value['bits'].target)
+                easy_diff = parent.sane_easy_diff_from_difficulty(difficulty)
+            except Exception:
+                easy_diff = None
+        if easy_diff is not None and hasattr(parent, 'sane_target_range_for_easy_diff'):
+            sane_range = parent.sane_target_range_for_easy_diff(easy_diff)
+            if getattr(self, '_logged_sane_easy_diff', None) != easy_diff:
+                self._logged_sane_easy_diff = easy_diff
+                print 'SANE_TARGET easy difficulty: %s' % (easy_diff,)
+        target = math.clip(target, sane_range)
         
         getwork_time = time.time()
         lp_count = self.new_work_event.times

@@ -1,0 +1,11 @@
+FROM python:2.7.18-slim-stretch
+
+# Debian Stretch has moved to the archive. A fresh build needs that mirror
+# before pip can install Twisted's build dependencies.
+RUN set -eux; \
+    if [ -f /etc/apt/sources.list ]; then \
+      sed -i 's|http://deb.debian.org/debian|http://archive.debian.org/debian|g; s|http://security.debian.org/debian-security|http://archive.debian.org/debian-security|g; s|http://security.debian.org/|http://archive.debian.org/|g' /etc/apt/sources.list; \
+      sed -i '/stretch-updates/d' /etc/apt/sources.list; \
+      printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99no-check-valid; \
+    fi; \
+    pip install --no-cache-dir 'Twisted==20.3.0'

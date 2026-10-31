@@ -589,6 +589,23 @@ def run():
         if args.bitcoind_rpc_password is None:
             parser.error('''Bitcoin configuration file didn't contain an rpcpassword= line! Add one!''')
     
+    sane_raw = os.environ.get('FCH_SANE_TARGET_DIFF', '').strip()
+    if not sane_raw:
+        sane_conf = args.bitcoind_config_path
+        if sane_conf and os.path.exists(sane_conf):
+            for line in open(sane_conf, 'rb'):
+                if '#' in line:
+                    line = line[:line.index('#')]
+                if '=' not in line:
+                    continue
+                key, value = line.split('=', 1)
+                if key.strip() == 'sanetargetdiff' and value.strip():
+                    sane_raw = value.strip()
+                    break
+    if sane_raw:
+        net.PARENT.SANE_TARGET_DIFF_OVERRIDE = int(sane_raw)
+        print 'SANE_TARGET easy difficulty pinned to %s' % (sane_raw,)
+
     if args.bitcoind_rpc_username is None:
         args.bitcoind_rpc_username = ''
     

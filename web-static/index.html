@@ -5,6 +5,12 @@
         <meta http-equiv="Content-Type" content="text/html;charset=UTF-8">
         <title>P2Pool</title>
         <link rel="shortcut icon" type="image/x-icon" href="favicon.ico" />
+        <style type="text/css">
+            html, body { background: #ffffff; color: #111111; }
+            a { color: #0645ad; }
+            table, th, td { color: #111111; border-color: #111111; }
+        </style>
+
         <script type="text/javascript" src="d3.v2.min.js"></script>
         <script type="text/javascript">
             // based on goblin's p2pool-stats project
@@ -31,6 +37,13 @@
             function values(o){ res = []; for(var x in o) res.push(o[x]); return res; }
             
             d3.json('../local_stats', function(local_stats) {
+                if (!local_stats) {
+                    d3.select('#warnings').append('p')
+                        .text('Share chain is shorter than 10, so pool statistics are not ready yet.')
+                        .attr('style', 'color:#111;background:#fff3cd;border:1px solid #856404;padding:8px');
+                    return;
+                }
+
                 d3.select('#peers_in').text(local_stats.peers.incoming);
                 d3.select('#peers_out').text(local_stats.peers.outgoing);
                 

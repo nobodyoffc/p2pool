@@ -1,10 +1,56 @@
-# Running P2Pool for Freecash in docker
-first, get the image ready:
+# Freecash p2pool
+
+## New Ubuntu machine
+
+Run this as a normal user that can use sudo. It installs Docker, loads the Freecash 1.0.5 node, builds p2pool, writes a random RPC username and password, and starts both. After a reboot they start again. Existing block data in `~/fc_data` is kept.
+
 ```shell
-git clone https://github.com/caisirius/p2pool
-
+git clone https://github.com/nobodyoffc/p2pool
 cd p2pool
+bash install-freecash-stack.sh
+```
 
+The script asks for the payout address and the node IP. Share difficulty is asked after the node is up. Press Enter there to let it follow the network. If a download fails, it asks for a local path or another URL instead of exiting.
+
+Stats page: `http://<node-ip>:9667/`
+
+While the share chain is shorter than 10, the page says statistics are not ready yet.
+
+## Machine changed place or owner
+
+```shell
+bash reconfigure-freecash-stack.sh
+```
+
+The prompts show the current payout address, node IP, and share difficulty. Press Enter to keep each one, or type a new value. The detected IP is shown next to the configured IP, which matters after the machine moves.
+
+RPC username and password are kept unless you type `yes`. Other programs may be using them, so they are not replaced automatically.
+
+Block data is not deleted. The node restarts only when the RPC credentials change. p2pool is recreated when the payout address or node IP changes, because those values are part of the container command. A plain `docker restart` does not change them.
+
+## Share difficulty
+
+Worker shares are clipped to an easiest difficulty of about 1000 per TH/s of Freecash hashrate. At 50 TH/s that is about 50000. p2pool follows the node:
+
+```
+easy_diff ≈ networkhashps / 1e9
+```
+
+The fallback, used before the node has reported a hashrate, is 50000. To pin a value, add this to `fc.conf` and restart p2pool:
+
+```
+sanetargetdiff=50000
+```
+
+`FCH_SANE_TARGET_DIFF` does the same thing. While the node is still syncing, a suggested number is too low, so leave it automatic unless you intend to pin it.
+
+## Running p2pool by hand
+
+First, build the image. Debian Stretch has moved to archive.debian.org, and the Dockerfile points apt there before installing Twisted.
+
+```shell
+git clone https://github.com/nobodyoffc/p2pool
+cd p2pool
 docker build -t freecash/p2pool:0.1.snapshot .
 ```
 cp fc.conf.sample fc.conf
@@ -39,10 +85,9 @@ export log to a local file:
 docker logs freecash_p2pool > fc_p2pool.log
 ```
 
-## Setting difficulty for mining
-To set the mining difficulty, you can modify the 'SANE_TARGET_RANGE' parameter 
-in the 'p2pool/bitcoin/networks/freecash.py' file. The default value is 505000, 
-you could change the last number '505000' of SANE_TARGET_RANGE to change the difficulty of miner shares.
+`fc.conf` holds the RPC password. It is not part of this repository. Copy `fc.conf.sample` and fill in the same `rpcuser` and `rpcpassword` as the Freecash node.
+
+`./run_docker.sh` starts p2pool with `--restart unless-stopped`, so Docker brings it back after a reboot when Docker itself is enabled. Edit `payout_address` and `fc_node_ip` in that script before using it. `fc_node_ip` cannot be `127.0.0.1` when p2pool runs in a bridge container.
 
 # Requirements:
 
