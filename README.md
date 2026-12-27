@@ -2,12 +2,14 @@
 
 ## New Ubuntu machine
 
-Run this as a normal user that can use sudo. It installs Docker, loads the Freecash 1.0.5 node, builds p2pool, writes a random RPC username and password, and starts both. After a reboot they start again. Existing block data in `~/fc_data` is kept.
+Run this as a normal user that can use sudo. It installs Docker, loads the Freecash 1.0.5 node (the C++ client), builds p2pool, writes a random RPC username and password, and starts both. After a reboot they start again. Existing block data in `~/fc_data` is kept.
+
+To use the [Rust node](#with-the-rust-node) instead, do not run this script: it always installs the C++ node.
 
 A new machine does not need a git clone first. Download the installer and run it. The script clones p2pool itself.
 
 ```shell
-curl -fL -o install-freecash-stack.sh https://raw.githubusercontent.com/nobodyoffc/p2pool/freecash-1.2/install-freecash-stack.sh
+curl -fL -o install-freecash-stack.sh https://raw.githubusercontent.com/nobodyoffc/p2pool/master/install-freecash-stack.sh
 bash install-freecash-stack.sh
 ```
 
@@ -15,7 +17,7 @@ If `curl` is not installed yet: `sudo apt-get update && sudo apt-get install -y 
 
 The script asks for the payout address and the node IP. Share difficulty is asked after the node is up. Press Enter there to let it follow the network. If a download fails, it asks for a local path or another URL instead of exiting.
 
-Stats page: `http://<node-ip>:9667/`
+Stats page: `http://<pool-ip>:9667/`
 
 While the share chain is shorter than 10, the page says statistics are not ready yet.
 
@@ -47,157 +49,99 @@ sanetargetdiff=50000
 
 `FCH_SANE_TARGET_DIFF` does the same thing. While the node is still syncing, a suggested number is too low, so leave it automatic unless you intend to pin it.
 
+## Connecting miners
+
+Point the miners at the machine that runs p2pool:
+
+| Network | Miner address |
+|---|---|
+| mainnet | `stratum+tcp://<pool-ip>:9667` |
+| testnet | `stratum+tcp://<pool-ip>:19667` |
+
+Any username and password work. The username does not decide who is paid: the miner's reward of a block goes to `payout_address`.
+
+Miners never connect to the node, so they need no access to its RPC. Give the pool machine a fixed IP in your router, or the miners lose the pool when it changes.
+
 ## Running p2pool by hand
 
-First, build the image. Debian Stretch has moved to archive.debian.org, and the Dockerfile points apt there before installing Twisted.
+You need a synchronized Freecash node with at least one peer.
+
+Build the image once. Debian Stretch has moved to archive.debian.org, and the Dockerfile points apt there before installing Twisted.
 
 ```shell
 git clone https://github.com/nobodyoffc/p2pool
 cd p2pool
 docker build -t freecash/p2pool:0.1.snapshot .
-```
 cp fc.conf.sample fc.conf
-
-then modify 'fc.conf': type the correct rpcuser and rpcpassword=xxx
-
-modify 'run_docker.sh': modify the payout_address and fc_node_ip
-
-note: fc_node_ip can not be 127.0.0.1 or localhost
-
-start p2pool for mainnet:
-```shell
-./run_docker.sh mainnet
 ```
 
-start p2pool for testnet:
+1. In `fc.conf`, set the same `rpcuser` and `rpcpassword` as in the node's `freecash.conf`. Add `rpcport` if the node does not use the default, 8332 on mainnet and 18332 on testnet. This file holds the password and is not part of the repository.
+2. In `run_docker.sh`, set `payout_address` to your own address and `fc_node_ip` to the address where the node accepts RPC. It cannot be `127.0.0.1` or `localhost`: inside the container, that is the container itself.
+
 ```shell
-./run_docker.sh testnet
+./run_docker.sh mainnet                 # or testnet
+docker logs -n 50 -f freecash_p2pool    # view the log
+docker logs freecash_p2pool > fc_p2pool.log 2>&1    # save it to a file
+./stop_docker.sh                        # stop p2pool and remove the container
 ```
 
-if you want to stop p2pool:
+The log should show `...success!` for the RPC and for the P2P connection. Docker starts p2pool again after a reboot, if Docker itself is enabled.
+
+### After an update or a change of settings
+
+A container keeps the options it was created with. When `run_docker.sh` changed, by you or by a `git pull`, create the container again, on the same network as before:
+
 ```shell
 ./stop_docker.sh
+./run_docker.sh mainnet                 # on testnet: ./run_docker.sh testnet
 ```
 
-view the log:
+If only `fc.conf` or the p2pool code changed, `docker restart freecash_p2pool` is enough, because the container uses the files of this folder.
+
+Containers created before the scripts had `--no-bugreport` still send [error reports](#error-reports). A restart does not change that, so create them again. First check that `payout_address` and `fc_node_ip` in `run_docker.sh` are yours.
+
+To see whether a container has the option:
+
 ```shell
-docker logs -n 50 -f freecash_p2pool
-```
-export log to a local file:
-```shell
-docker logs freecash_p2pool > fc_p2pool.log
+docker inspect -f '{{.Args}}' freecash_p2pool | grep -e --no-bugreport
 ```
 
-`fc.conf` holds the RPC password. It is not part of this repository. Copy `fc.conf.sample` and fill in the same `rpcuser` and `rpcpassword` as the Freecash node.
+### With the Rust node
 
-`./run_docker.sh` starts p2pool with `--restart unless-stopped`, so Docker brings it back after a reboot when Docker itself is enabled. Edit `payout_address` and `fc_node_ip` in that script before using it. `fc_node_ip` cannot be `127.0.0.1` when p2pool runs in a bridge container.
+The Rust node listens for RPC only on `127.0.0.1` by default, which a container cannot reach. With the node and p2pool on the same Linux machine, put this in `~/.freecash-rust/freecash.conf` and restart the node:
 
-# Requirements:
+```ini
+rpcuser=<user>
+rpcpassword=<long random password>
+rpcport=8332
+rpcbind=172.17.0.1
+rpcallowip=172.17.0.0/16
+```
 
-Generic:
-* Bitcoin >=0.11.1
-* Python >=2.6
-* Twisted >=10.0.0
-* python-argparse (for Python =2.6)
+On testnet, add `testnet=1` and use `rpcport=18332`.
 
-Linux:
-* sudo apt-get install python-zope.interface python-twisted python-twisted-web
-* sudo apt-get install python-argparse # if on Python 2.6
+Then set `fc_node_ip=172.17.0.1` in `run_docker.sh`. `172.17.0.1` is Docker's usual address on the host. Check yours with `ip addr show docker0`. Docker must run before the node starts.
 
-Windows:
-* Install [Python 2.7](http://www.python.org/getit/)
-* Install [Twisted](http://twistedmatrix.com/trac/wiki/Downloads)
-* Install [Zope.Interface](http://pypi.python.org/pypi/zope.interface/3.8.0)
-* Install [python win32 api](http://sourceforge.net/projects/pywin32/files/pywin32/Build%20218/)
-* Install [python win32 api wmi wrapper](https://pypi.python.org/pypi/WMI/#downloads)
-* Unzip the files into C:\Python27\Lib\site-packages
+If p2pool runs on another machine, use the node's LAN address for `rpcbind` and `fc_node_ip`, and the pool machine's address for `rpcallowip`.
 
-Running P2Pool:
--------------------------
-To use P2Pool, you must be running your own local bitcoind. For standard
-configurations, using P2Pool should be as simple as:
+RPC is not encrypted. Keep its port closed to the internet.
 
-    python run_p2pool.py
+### If p2pool does not connect to the node
 
-Then run your miner program, connecting to 127.0.0.1 on port 9332 with any
-username and password.
+| Log | Cause |
+|---|---|
+| `Connection was refused` | Nothing listens at `fc_node_ip` and the RPC port. Check that the node runs, and compare with `sudo ss -ltnp \| grep 8332` (testnet: 18332) |
+| `401 Unauthorized` | `rpcuser` or `rpcpassword` in `fc.conf` differs from the node's |
+| `403 Forbidden` | The node's `rpcallowip` does not include p2pool's address |
+| `Freecash version too old` | Update the node |
+| RPC succeeds, P2P is `taking a while` | The node's port 8333 (testnet: 18333) is not reachable, or its connection slots are full |
 
-If you are behind a NAT, you should enable TCP port forwarding on your
-router. Forward port 9333 to the host running P2Pool.
+`Block submittal result: False (u'duplicate')` after a found block is harmless, because p2pool submits each block twice. Any other reason means that the node rejected the block.
 
-Run for additional options.
+## Error reports
 
-    python run_p2pool.py --help
+p2pool can send its errors to the website of its original author. The scripts here turn that off with `--no-bugreport`. Add it yourself if you start `run_p2pool.py` in another way.
 
-Donations towards further development:
--------------------------
-    1HNeqi3pJRNvXybNX4FKzZgYJsdTSqJTbk
+## Origin and license
 
-Official wiki:
--------------------------
-https://en.bitcoin.it/wiki/P2Pool
-
-Alternate web frontend:
--------------------------
-* https://github.com/hardcpp/P2PoolExtendedFrontEnd
-
-Notes for Litecoin:
-=========================
-Requirements:
--------------------------
-In order to run P2Pool with the Litecoin network, you would need to build and install the
-ltc_scrypt module that includes the scrypt proof of work code that Litecoin uses for hashes.
-
-Linux:
-
-    cd litecoin_scrypt
-    sudo python setup.py install
-
-Windows (mingw):
-* Install MinGW: http://www.mingw.org/wiki/Getting_Started
-* Install Python 2.7: http://www.python.org/getit/
-
-In bash type this:
-
-    cd litecoin_scrypt
-    C:\Python27\python.exe setup.py build --compile=mingw32 install
-
-Windows (Microsoft Visual C++)
-* Open visual studio console
-
-In bash type this:
-
-    SET VS90COMNTOOLS=%VS110COMNTOOLS%	           # For visual c++ 2012
-    SET VS90COMNTOOLS=%VS100COMNTOOLS%             # For visual c++ 2010
-    cd litecoin_scrypt
-    C:\Python27\python.exe setup.py build --compile=mingw32 install
-	
-If you run into an error with unrecognized command line option '-mno-cygwin', see this:
-http://stackoverflow.com/questions/6034390/compiling-with-cython-and-mingw-produces-gcc-error-unrecognized-command-line-o
-
-Running P2Pool:
--------------------------
-Run P2Pool with the "--net litecoin" option.
-Run your miner program, connecting to 127.0.0.1 on port 9327.
-Forward port 9338 to the host running P2Pool.
-
-Litecoin's use of ports 9333 and 9332 conflicts with P2Pool running on
-the Bitcoin network. To avoid problems, add these lines to litecoin.conf
-and restart litecoind:
-
-    rpcport=10332
-    port=10333
-
-Sponsors:
--------------------------
-
-Thanks to:
-* The Bitcoin Foundation for its generous support of P2Pool
-* The Litecoin Project for its generous donations to P2Pool
- 
-License:
--------------------------
-
-[Available here](COPYING)
-
-
+This is a fork of [caisirius/p2pool](https://github.com/caisirius/p2pool), based on P2Pool by Forrest Voight. See the [P2Pool wiki](https://en.bitcoin.it/wiki/P2Pool) for how it works. License: [GPL version 3](COPYING).

@@ -447,6 +447,7 @@ p2pool_run_args() {
     "${FC_NODE_IP}"
     --bitcoind-config-path
     /opt/p2pool/fc.conf
+    --no-bugreport
   )
 }
 
