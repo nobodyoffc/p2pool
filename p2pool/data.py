@@ -66,6 +66,24 @@ def is_segwit_activated(version, net):
 
 DONATION_SCRIPT = '4104ffd03de44a6e11b9917f3a29f9443283d9871c9d743ef30d5eddcd37094b64d1b3d8090496b53256786bf5c82932ec23c3b74d9f05a6f95a8b5529352656664bac'.decode('hex')
 
+def without_missing_parents(selected, left_out, known_txs):
+    '''Returns the selected transaction hashes, in order, without those that spend a left out transaction, directly or not.
+    
+    Children can come before their parents, because blocks are ordered by transaction id.'''
+    children = {}
+    for tx_hash in selected:
+        for tx_in in known_txs[tx_hash]['tx_ins']:
+            if tx_in['previous_output'] is not None:
+                children.setdefault(tx_in['previous_output']['hash'], []).append(tx_hash)
+    removed = set()
+    pending = list(left_out)
+    while pending:
+        for child in children.get(pending.pop(), []):
+            if child not in removed:
+                removed.add(child)
+                pending.append(child)
+    return [tx_hash for tx_hash in selected if tx_hash not in removed]
+
 class BaseShare(object):
     VERSION = 0
     VOTING_VERSION = 0
@@ -165,15 +183,21 @@ class BaseShare(object):
             for j, tx_hash in enumerate(share.new_transaction_hashes):
                 if tx_hash not in tx_hash_to_this:
                     tx_hash_to_this[tx_hash] = [1+i, j] # share_count, tx_count
+        selected_transaction_hashes = []
         for tx_hash, fee in desired_other_transaction_hashes_and_fees:
+            if tx_hash not in tx_hash_to_this and known_txs is not None:
+                this_size = bitcoin_data.tx_type.packed_size(known_txs[tx_hash])
+                if new_transaction_size + this_size > cls.MAX_NEW_TXS_SIZE: # limit the size of new txns/share
+                    # a block is invalid if it has a transaction without its unconfirmed parents
+                    selected_transaction_hashes = without_missing_parents(selected_transaction_hashes,
+                        [h for h, fee in desired_other_transaction_hashes_and_fees[len(selected_transaction_hashes):]], known_txs)
+                    break
+                new_transaction_size += this_size
+            selected_transaction_hashes.append(tx_hash)
+        for tx_hash in selected_transaction_hashes:
             if tx_hash in tx_hash_to_this:
                 this = tx_hash_to_this[tx_hash]
             else:
-                if known_txs is not None:
-                    this_size = bitcoin_data.tx_type.packed_size(known_txs[tx_hash])
-                    if new_transaction_size + this_size > cls.MAX_NEW_TXS_SIZE: # limit the size of new txns/share
-                        break
-                    new_transaction_size += this_size
                 new_transaction_hashes.append(tx_hash)
                 this = [0, len(new_transaction_hashes)-1]
             transaction_hash_refs.extend(this)
