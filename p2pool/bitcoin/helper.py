@@ -55,7 +55,10 @@ def getwork(bitcoind, use_getblocktemplate=False):
         except jsonrpc.Error_for_code(-32601): # Method not found
             print >>sys.stderr, 'Error: Bitcoin version too old! Upgrade to v0.5 or newer!'
             raise deferral.RetrySilentlyException()
-    packed_transactions = [x['data'].decode('hex') for x in work['transactions'] if len(x.get('depends', [])) == 0]
+    # Transactions that depend on others are left out, so their fees must not be claimed either.
+    used = [x for x in work['transactions'] if not x.get('depends')]
+    left_out_fees = sum(x['fee'] for x in work['transactions'] if x.get('depends'))
+    packed_transactions = [x['data'].decode('hex') for x in used]
     if 'height' not in work:
         work['height'] = (yield bitcoind.rpc_getblock(work['previousblockhash']))['height'] + 1
     elif p2pool.DEBUG:
@@ -65,8 +68,8 @@ def getwork(bitcoind, use_getblocktemplate=False):
         previous_block=int(work['previousblockhash'], 16),
         transactions=map(bitcoin_data.tx_type.unpack, packed_transactions),
         transaction_hashes=map(bitcoin_data.hash256, packed_transactions),
-        transaction_fees=[x.get('fee', None) if isinstance(x, dict) else None for x in work['transactions']],
-        subsidy=work['coinbasevalue'],
+        transaction_fees=[x.get('fee', None) for x in used],
+        subsidy=work['coinbasevalue'] - left_out_fees,
         devreward_value=work['coinbasedevreward']['value'],
         devreward_scriptpubkey=work['coinbasedevreward']['scriptpubkey'],
         time=work['time'] if 'time' in work else work['curtime'],
