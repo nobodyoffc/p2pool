@@ -750,7 +750,8 @@ start_p2pool() {
     python /opt/p2pool/run_p2pool.py --net freecash \
       -a "${FCH_ADDRESS}" \
       --bitcoind-address "${FC_NODE_IP}" \
-      --bitcoind-config-path /opt/p2pool/fc.conf
+      --bitcoind-config-path /opt/p2pool/fc.conf \
+      --no-bugreport
 }
 
 main() {

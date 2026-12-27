@@ -24,13 +24,13 @@ if [ "$1" = "mainnet" ]; then
     docker run -itd --restart unless-stopped --name freecash_p2pool -v $PWD:/opt/p2pool \
 -p 19666:19666 -p 19667:19667 -p 9666:9666 -p 9667:9667 \
 freecash/p2pool:0.1.snapshot \
-python /opt/p2pool/run_p2pool.py --net freecash -a $payout_address --bitcoind-address $fc_node_ip --bitcoind-config-path /opt/p2pool/fc.conf
+python /opt/p2pool/run_p2pool.py --net freecash -a $payout_address --bitcoind-address $fc_node_ip --bitcoind-config-path /opt/p2pool/fc.conf --no-bugreport
 elif [ "$1" = "testnet" ]; then
     echo "start freecash_p2pool in testnet"
     docker run -itd --restart unless-stopped --name freecash_p2pool -v $PWD:/opt/p2pool \
 -p 19666:19666 -p 19667:19667 -p 9666:9666 -p 9667:9667 \
 freecash/p2pool:0.1.snapshot \
-python /opt/p2pool/run_p2pool.py --net freecash --testnet -a $payout_address --bitcoind-address $fc_node_ip --bitcoind-config-path /opt/p2pool/fc.conf
+python /opt/p2pool/run_p2pool.py --net freecash --testnet -a $payout_address --bitcoind-address $fc_node_ip --bitcoind-config-path /opt/p2pool/fc.conf --no-bugreport
 else
     echo "param unsupported: $1"
     exit -1
