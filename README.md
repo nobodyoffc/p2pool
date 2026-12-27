@@ -53,9 +53,10 @@ sanetargetdiff=50000
 
 Point the miners at the machine that runs p2pool:
 
-```
-stratum+tcp://<pool-ip>:9667
-```
+| Network | Miner address |
+|---|---|
+| mainnet | `stratum+tcp://<pool-ip>:9667` |
+| testnet | `stratum+tcp://<pool-ip>:19667` |
 
 Any username and password work. The username does not decide who is paid: the miner's reward of a block goes to `payout_address`.
 
@@ -74,7 +75,7 @@ docker build -t freecash/p2pool:0.1.snapshot .
 cp fc.conf.sample fc.conf
 ```
 
-1. In `fc.conf`, set the same `rpcuser` and `rpcpassword` as in the node's `freecash.conf`. Add `rpcport` if the node does not use 8332. This file holds the password and is not part of the repository.
+1. In `fc.conf`, set the same `rpcuser` and `rpcpassword` as in the node's `freecash.conf`. Add `rpcport` if the node does not use the default, 8332 on mainnet and 18332 on testnet. This file holds the password and is not part of the repository.
 2. In `run_docker.sh`, set `payout_address` to your own address and `fc_node_ip` to the address where the node accepts RPC. It cannot be `127.0.0.1` or `localhost`: inside the container, that is the container itself.
 
 ```shell
@@ -86,7 +87,24 @@ docker logs freecash_p2pool > fc_p2pool.log 2>&1    # save it to a file
 
 The log should show `...success!` for the RPC and for the P2P connection. Docker starts p2pool again after a reboot, if Docker itself is enabled.
 
-After a change of `run_docker.sh`, run `./stop_docker.sh` and `./run_docker.sh mainnet`. A plain `docker restart` keeps the old address. After a change of `fc.conf` or a `git pull`, `docker restart freecash_p2pool` is enough, because the container uses the files of this folder.
+### After an update or a change of settings
+
+A container keeps the options it was created with. When `run_docker.sh` changed, by you or by a `git pull`, create the container again, on the same network as before:
+
+```shell
+./stop_docker.sh
+./run_docker.sh mainnet                 # on testnet: ./run_docker.sh testnet
+```
+
+If only `fc.conf` or the p2pool code changed, `docker restart freecash_p2pool` is enough, because the container uses the files of this folder.
+
+Containers created before the scripts had `--no-bugreport` still send [error reports](#error-reports). A restart does not change that, so create them again. First check that `payout_address` and `fc_node_ip` in `run_docker.sh` are yours.
+
+To see whether a container has the option:
+
+```shell
+docker inspect -f '{{.Args}}' freecash_p2pool | grep -e --no-bugreport
+```
 
 ### With the Rust node
 
@@ -100,21 +118,23 @@ rpcbind=172.17.0.1
 rpcallowip=172.17.0.0/16
 ```
 
+On testnet, add `testnet=1` and use `rpcport=18332`.
+
 Then set `fc_node_ip=172.17.0.1` in `run_docker.sh`. `172.17.0.1` is Docker's usual address on the host. Check yours with `ip addr show docker0`. Docker must run before the node starts.
 
 If p2pool runs on another machine, use the node's LAN address for `rpcbind` and `fc_node_ip`, and the pool machine's address for `rpcallowip`.
 
-RPC is not encrypted. Keep port 8332 closed to the internet.
+RPC is not encrypted. Keep its port closed to the internet.
 
 ### If p2pool does not connect to the node
 
 | Log | Cause |
 |---|---|
-| `Connection was refused` | Nothing listens at `fc_node_ip` and the RPC port. Check that the node runs, and compare with `sudo ss -ltnp \| grep 8332` |
+| `Connection was refused` | Nothing listens at `fc_node_ip` and the RPC port. Check that the node runs, and compare with `sudo ss -ltnp \| grep 8332` (testnet: 18332) |
 | `401 Unauthorized` | `rpcuser` or `rpcpassword` in `fc.conf` differs from the node's |
 | `403 Forbidden` | The node's `rpcallowip` does not include p2pool's address |
 | `Freecash version too old` | Update the node |
-| RPC succeeds, P2P is `taking a while` | The node's port 8333 is not reachable, or its connection slots are full |
+| RPC succeeds, P2P is `taking a while` | The node's port 8333 (testnet: 18333) is not reachable, or its connection slots are full |
 
 `Block submittal result: False (u'duplicate')` after a found block is harmless, because p2pool submits each block twice. Any other reason means that the node rejected the block.
 
