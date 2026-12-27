@@ -34,6 +34,17 @@ def check(bitcoind, net):
         print 'Coin daemon too old! Upgrade!'
         raise deferral.RetrySilentlyException()
 
+def freecash_miner_subsidy(devreward):
+    # The fund reward identifies the era even on regtest, where eras are shorter.
+    # Both rewards start at 25 FCH and stop decreasing after 21 reductions.
+    initial = 25 * 100000000
+    subsidy = initial
+    for era in xrange(22):
+        if devreward == initial >> era:
+            return subsidy
+        subsidy = subsidy * 4 // 5
+    raise ValueError('Unrecognized Freecash fund reward: %r' % (devreward,))
+
 @deferral.retry('Error getting work from bitcoind:', 3)
 @defer.inlineCallbacks
 def getwork(bitcoind, use_getblocktemplate=False):
@@ -55,7 +66,20 @@ def getwork(bitcoind, use_getblocktemplate=False):
         except jsonrpc.Error_for_code(-32601): # Method not found
             print >>sys.stderr, 'Error: Bitcoin version too old! Upgrade to v0.5 or newer!'
             raise deferral.RetrySilentlyException()
-    packed_transactions = [x['data'].decode('hex') for x in work['transactions'] if len(x.get('depends', [])) == 0]
+    # Transactions that depend on others are left out, so their fees must not be claimed either.
+    used = [x for x in work['transactions'] if not x.get('depends')]
+    left_out_fees = [x.get('fee') for x in work['transactions'] if x.get('depends')]
+    fees = [x.get('fee') for x in used]
+    # Share size limits may later exclude a retained transaction with an unknown fee.
+    base_subsidy = None
+    if None in left_out_fees or None in fees:
+        base_subsidy = freecash_miner_subsidy(work['coinbasedevreward']['value'])
+    if None in left_out_fees:
+        # The template total includes unknown fees. Only claim fees we can verify.
+        subsidy = base_subsidy + sum(fee for fee in fees if fee is not None)
+    else:
+        subsidy = work['coinbasevalue'] - sum(left_out_fees)
+    packed_transactions = [x['data'].decode('hex') for x in used]
     if 'height' not in work:
         work['height'] = (yield bitcoind.rpc_getblock(work['previousblockhash']))['height'] + 1
     elif p2pool.DEBUG:
@@ -65,8 +89,9 @@ def getwork(bitcoind, use_getblocktemplate=False):
         previous_block=int(work['previousblockhash'], 16),
         transactions=map(bitcoin_data.tx_type.unpack, packed_transactions),
         transaction_hashes=map(bitcoin_data.hash256, packed_transactions),
-        transaction_fees=[x.get('fee', None) if isinstance(x, dict) else None for x in work['transactions']],
-        subsidy=work['coinbasevalue'],
+        transaction_fees=fees,
+        subsidy=subsidy,
+        base_subsidy=base_subsidy,
         devreward_value=work['coinbasedevreward']['value'],
         devreward_scriptpubkey=work['coinbasedevreward']['scriptpubkey'],
         time=work['time'] if 'time' in work else work['curtime'],
